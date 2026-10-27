@@ -23,5 +23,9 @@ public class CreditNoteDto {
     private BigDecimal montoTotal;
     private LocalDateTime createdAt;
     private String createdBy;
+    /** Solo en notas electrónicas (E34), cuando el proveedor ya firmó. */
+    private String codigoSeguridad;
+    private String qrPayloadUrl;
+    private LocalDateTime fechaFirma;
     private List<CreditNoteItemDto> items = new ArrayList<>();
 }

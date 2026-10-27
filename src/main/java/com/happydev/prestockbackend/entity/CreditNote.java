@@ -53,6 +53,16 @@ public class CreditNote {
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 
+    /** Solo en notas de crédito electrónicas (E34): los devuelve el proveedor al firmar. */
+    @Column(name = "fecha_firma")
+    private LocalDateTime fechaFirma;
+
+    @Column(name = "codigo_seguridad", length = 10)
+    private String codigoSeguridad;
+
+    @Column(name = "qr_payload_url", length = 1000)
+    private String qrPayloadUrl;
+
     @Column(name = "created_by", length = 100)
     private String createdBy;
 

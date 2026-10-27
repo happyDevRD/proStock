@@ -57,6 +57,9 @@ public final class Authz {
     public static final String SALE_PAYMENTS = "hasAnyAuthority('ROLE_GESTOR', 'view.invoice', 'view.ar')";
     public static final String SALE_SERVICE_ORDER = "hasAnyAuthority('ROLE_GESTOR', 'view.service_orders', 'view.pos')";
     public static final String CREDIT_NOTES = "hasAnyAuthority('ROLE_GESTOR', 'view.invoice')";
+    /** Facturación electrónica: el estado lo ven caja y facturación; reenviar es de facturación. */
+    public static final String ECF_READ = "hasAnyAuthority('ROLE_GESTOR', 'view.pos', 'view.invoice')";
+    public static final String ECF_MANAGE = "hasAnyAuthority('ROLE_GESTOR', 'view.invoice')";
     public static final String INVOICE_LIST = "hasAnyAuthority('ROLE_GESTOR', 'view.invoice', 'view.ar', 'view.reports', 'view.service_orders', 'view.dashboard')";
     public static final String INVOICE_READ = "hasAnyAuthority('ROLE_GESTOR', 'view.invoice')";
 

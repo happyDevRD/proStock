@@ -80,6 +80,9 @@ class SaleServiceImplTest {
     @Mock
     private StockLocationRepository stockLocationRepository;
 
+    @Mock
+    private com.happydev.prestockbackend.ecf.EcfOutbox ecfOutbox;
+
     @InjectMocks
     private SaleServiceImpl saleService;
 

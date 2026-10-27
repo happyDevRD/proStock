@@ -11,6 +11,7 @@ import com.happydev.prestockbackend.dto.SaleSummaryDayDto;
 import com.happydev.prestockbackend.dto.SaleSummaryDto;
 import com.happydev.prestockbackend.dto.TopCustomerDto;
 import com.happydev.prestockbackend.dto.TopProductDto;
+import com.happydev.prestockbackend.ecf.EcfOutbox;
 import com.happydev.prestockbackend.entity.*;
 import com.happydev.prestockbackend.exception.ResourceNotFoundException;
 import com.happydev.prestockbackend.mapper.SaleMapper;
@@ -79,6 +80,7 @@ public class SaleServiceImpl implements SaleService {
     private final StockLocationRepository stockLocationRepository;
     private final EmployeeRepository employeeRepository;
     private final SaleIdempotencyRecovery saleIdempotencyRecovery;
+    private final EcfOutbox ecfOutbox;
 
     public SaleServiceImpl(SaleRepository saleRepository,
                            ProductRepository productRepository,
@@ -96,7 +98,8 @@ public class SaleServiceImpl implements SaleService {
                            LocationRepository locationRepository,
                            StockLocationRepository stockLocationRepository,
                            EmployeeRepository employeeRepository,
-                           SaleIdempotencyRecovery saleIdempotencyRecovery) {
+                           SaleIdempotencyRecovery saleIdempotencyRecovery,
+                           EcfOutbox ecfOutbox) {
         this.saleRepository = saleRepository;
         this.productRepository = productRepository;
         this.customerRepository = customerRepository;
@@ -114,6 +117,7 @@ public class SaleServiceImpl implements SaleService {
         this.stockLocationRepository = stockLocationRepository;
         this.employeeRepository = employeeRepository;
         this.saleIdempotencyRecovery = saleIdempotencyRecovery;
+        this.ecfOutbox = ecfOutbox;
     }
 
     @Override
@@ -556,6 +560,18 @@ public class SaleServiceImpl implements SaleService {
         return saleMapper.toDto(updatedSale);
     }
 
+    /** Base sin ITBIS de lo que queda facturado (precio × cantidad no devuelta), antes del descuento global. */
+    private static BigDecimal remainingBase(Sale sale) {
+        BigDecimal base = BigDecimal.ZERO;
+        for (SaleItem item : sale.getItems()) {
+            int qty = item.getQuantity() - item.getQuantityReturned();
+            if (qty > 0 && item.getUnitPrice() != null) {
+                base = base.add(DgiiTaxUtils.roundMoney(item.getUnitPrice().multiply(BigDecimal.valueOf(qty))));
+            }
+        }
+        return base;
+    }
+
     /**
      * Calculates ITBIS tax totals for all items in the sale and updates the sale's monetary fields.
      * Does NOT assign NCF, deduct stock, or generate QR. Safe to call on draft (PENDING) sales.
@@ -695,21 +711,29 @@ public class SaleServiceImpl implements SaleService {
                 ? sale.getCustomer().getRncCedula()
                 : "";
         BigDecimal montoTotal = sale.getMontoTotal();
-        String codigoSeguridad = createSecurityCode(rncEmisor, sale.getNcf(), rncComprador, sale.getSaleDate(), montoTotal, now);
-        String qrPayloadUrl = invoiceQrService.buildPayloadUrl(
-                rncEmisor, sale.getNcf(), rncComprador, sale.getSaleDate(),
-                montoTotal.toPlainString(), now, codigoSeguridad
-        );
-
         sale.setTipoIngresos(TipoIngresos.OPERACIONES);
-        sale.setFechaFirma(now);
-        sale.setCodigoSeguridad(codigoSeguridad);
-        sale.setQrPayloadUrl(qrPayloadUrl);
-        sale.setQrCodeBase64(invoiceQrService.generateBase64Qr(qrPayloadUrl));
+        if (ecfOutbox.signsRemotely(sale.getNcf())) {
+            // e-CF: el código de seguridad, la fecha de firma y el QR llegan del proveedor al firmar
+            sale.setFechaFirma(null);
+            sale.setCodigoSeguridad(null);
+            sale.setQrPayloadUrl(null);
+            sale.setQrCodeBase64(null);
+        } else {
+            String codigoSeguridad = createSecurityCode(rncEmisor, sale.getNcf(), rncComprador, sale.getSaleDate(), montoTotal, now);
+            String qrPayloadUrl = invoiceQrService.buildPayloadUrl(
+                    rncEmisor, sale.getNcf(), rncComprador, sale.getSaleDate(),
+                    montoTotal.toPlainString(), now, codigoSeguridad
+            );
+            sale.setFechaFirma(now);
+            sale.setCodigoSeguridad(codigoSeguridad);
+            sale.setQrPayloadUrl(qrPayloadUrl);
+            sale.setQrCodeBase64(invoiceQrService.generateBase64Qr(qrPayloadUrl));
+        }
         sale.setPaidAmount(montoTotal);
         sale.setStatus(SaleStatus.COMPLETED);
 
         Sale updatedSale = saleRepository.save(sale);
+        ecfOutbox.registerSale(updatedSale, actorUsername);
 
         Map<String, String> details = new HashMap<>();
         details.put("ncf", Optional.ofNullable(updatedSale.getNcf()).orElse(""));
@@ -1003,6 +1027,7 @@ public class SaleServiceImpl implements SaleService {
         BigDecimal oldExento = sale.getMontoExento();
         BigDecimal oldItbis = sale.getTotalItbis();
         BigDecimal oldTotal = sale.getMontoTotal();
+        BigDecimal baseBefore = remainingBase(sale);
 
         LocalDateTime now = LocalDateTime.now();
         CreditNote creditNote = new CreditNote();
@@ -1064,6 +1089,14 @@ public class SaleServiceImpl implements SaleService {
             creditNote.getItems().add(cnItem);
         }
 
+        // El descuento global se devuelve en proporción a lo devuelto: si no, el monto fijo se
+        // repartiría entre las líneas que quedan y cambiaría lo facturado de lo no devuelto.
+        BigDecimal discount = sale.getDiscountAmount();
+        if (discount != null && discount.signum() > 0 && baseBefore.signum() > 0) {
+            sale.setDiscountAmount(DgiiTaxUtils.roundMoney(
+                    discount.multiply(remainingBase(sale)).divide(baseBefore, 10, java.math.RoundingMode.HALF_UP)));
+        }
+
         recalculateTaxTotals(sale);
 
         creditNote.setMontoGravadoTotal(DgiiTaxUtils.roundMoney(oldGravado.subtract(sale.getMontoGravadoTotal())));
@@ -1084,6 +1117,7 @@ public class SaleServiceImpl implements SaleService {
         });
 
         CreditNote savedNote = creditNoteRepository.save(creditNote);
+        ecfOutbox.registerCreditNote(savedNote, EcfOutbox.voidsWholeInvoice(sale), actorUsername);
 
         if (sale.getPaidAmount().compareTo(sale.getMontoTotal()) > 0) {
             sale.setPaidAmount(DgiiTaxUtils.roundMoney(sale.getMontoTotal()));
@@ -1222,6 +1256,9 @@ public class SaleServiceImpl implements SaleService {
         dto.setMontoTotal(note.getMontoTotal());
         dto.setCreatedAt(note.getCreatedAt());
         dto.setCreatedBy(note.getCreatedBy());
+        dto.setCodigoSeguridad(note.getCodigoSeguridad());
+        dto.setQrPayloadUrl(note.getQrPayloadUrl());
+        dto.setFechaFirma(note.getFechaFirma());
         dto.setItems(note.getItems().stream().map(item -> {
             CreditNoteItemDto itemDto = new CreditNoteItemDto();
             itemDto.setId(item.getId());

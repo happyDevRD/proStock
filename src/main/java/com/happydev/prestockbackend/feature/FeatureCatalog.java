@@ -83,6 +83,10 @@ public final class FeatureCatalog {
             new FeatureDefinition("whatsapp.payment_received", "WHATSAPP", "Pago recibido",
                     "Confirma cada anticipo o pago con el saldo restante", true, Set.of("module.whatsapp")),
 
+            new FeatureDefinition("module.ecf", "INVOICE", "Facturación electrónica (e-CF)",
+                    "Envía a la DGII, por el proveedor certificado, cada comprobante con secuencia E (Ley 32-23)",
+                    false, Set.of()),
+
             new FeatureDefinition("module.ai", "AI", "IA aplicada",
                     "Análisis inteligente: asistente en lenguaje natural y detección de anomalías", false, Set.of()),
             new FeatureDefinition("ai.assistant", "AI", "Asistente conversacional",
