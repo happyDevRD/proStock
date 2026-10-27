@@ -27,7 +27,7 @@ República Dominicana, luego en la región. Objetivos concretos:
 
 ## 2. Estado actual / próximo paso
 
-- **Última actualización:** 2026-10-21
+- **Última actualización:** 2026-10-27
 - **Fases completadas (migraciones hasta V43):**
   - ✅ Fase 1: Modularización y permisos granulares por usuario
   - ✅ Fase 2: Centro de Módulos (feature flags por instancia)
@@ -88,6 +88,12 @@ República Dominicana, luego en la región. Objetivos concretos:
   - ✅ Calendario Mes/Semana (bloques por hora) en Órdenes; "Mi agenda" en Mis trabajos para el rol Producción
   - ✅ iridiscencia.com solo ofrece horas libres (cada 30 min o 1 h según el paquete); la solicitud aparta su hora (409 si ya se ocupó)
   - Después: Fase B WhatsApp Cloud API vía ConectorIA (iniciar verificación en Meta)
+- **(2026-10-27) C2 e-CF vía proveedor certificado (MSeller) — rama `feat/ecf-mseller`, sin desplegar (`ecf-mseller.md`):**
+  - ✅ V58 `ecf_documents`: bandeja de e-CF por venta/nota E34, envío al confirmar la venta, reintentos, consulta a la DGII, aviso por Telegram si falla o se rechaza
+  - ✅ JSON e-CF v1.0 que cuadra al centavo (descuento global prorrateado por línea); el código de seguridad y el QR los da el proveedor
+  - ✅ Nota de crédito: el descuento global se devuelve en proporción (antes acreditaba de más con exento negativo)
+  - ✅ Front: estado del e-CF en la factura, «Reenviar», fecha de firma o «pendiente de firma» en la impresión
+  - Plazo DGII micro/pequeños: 15-nov-2026. Falta: certificado .p12 de Iridiscencia, cuenta MSeller, pruebas en TesteCF, certificación
 - **Pendiente de acción inmediata:**
   - Configurar API key de Gemini en Irisdicencia: Ajustes → Integraciones → provider "gemini" / key "api_key"
   - Validar TXT 606/607/608 con pre-validador oficial DGII (acción manual única)
@@ -96,8 +102,8 @@ República Dominicana, luego en la región. Objetivos concretos:
   brechas y hoja de ruta ampliada a 6 carriles (C/U/R/I/F/Q) orientada a
   completar el ERP para los 4 verticales objetivo: fotografía/servicios
   creativos, retail, talleres/reparación, distribuidoras.
-- **Fase C2 (e-CF) en pausa:** la certificación requiere software en operación
-  comercial primero; se retoma cuando el usuario lo autorice.
+- **Fase C2 (e-CF):** retomada el 2026-10-27 con un proveedor certificado (MSeller) en vez de
+  certificar ProStock como emisor propio; ver `ecf-mseller.md`.
 
 ## 3. Análisis crítico (2026-06-11)
 
