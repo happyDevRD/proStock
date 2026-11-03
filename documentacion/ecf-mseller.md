@@ -30,7 +30,7 @@ monto sin líneas pasa al otro. La factura de consumo menor de RD$250,000 se env
 proveedor decide si a la DGII va el resumen (RFCE).
 
 Nota de crédito: E34 con `InformacionReferencia` (`CodigoModificacion` 1 si anula todo, 3 si
-corrige montos; `IndicadorNotaCredito` 1 pasados 30 días). Desde V58 el **descuento global se
+corrige montos; `IndicadorNotaCredito` 1 pasados 30 días). Desde V60 el **descuento global se
 devuelve en proporción** a lo devuelto (antes el monto fijo se repartía entre lo que quedaba
 y la nota acreditaba de más y con un exento negativo).
 
