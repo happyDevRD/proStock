@@ -55,6 +55,14 @@ public class ServiceOrderServiceImpl implements ServiceOrderService {
     private final WorkFolderService workFolderService;
     private final ApplicationEventPublisher eventPublisher;
 
+    /** Por setter: no tocar el constructor que usan las pruebas. */
+    private com.happydev.prestockbackend.repository.ServiceOrderSelectionRepository selectionRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setSelectionRepository(com.happydev.prestockbackend.repository.ServiceOrderSelectionRepository selectionRepository) {
+        this.selectionRepository = selectionRepository;
+    }
+
     public ServiceOrderServiceImpl(ServiceOrderRepository orderRepository,
                                    ServiceOrderStageRepository stageRepository,
                                    ServiceOrderNoteRepository noteRepository,
@@ -332,6 +340,14 @@ public class ServiceOrderServiceImpl implements ServiceOrderService {
         if (req.status() == ServiceOrderStatus.COMPLETED) {
             // La etapa final pasa por complete(): valida el saldo y descuenta stock.
             return complete(id, actor);
+        }
+        if ("READY".equals(req.stage()) && selectionRepository != null) {
+            selectionRepository.findByServiceOrderId(id)
+                    .filter(sel -> SelectionService.EXTRA_PENDING.equals(sel.getExtraStatus()))
+                    .ifPresent(sel -> {
+                        throw new IllegalStateException("El cliente eligió " + sel.getExtraCount()
+                                + " foto(s) adicional(es) que aún no se autorizan. Autorízalas (con el pago) o recházalas antes de marcar la orden como lista.");
+                    });
         }
 
         order.setCurrentStage(req.stage());
@@ -687,7 +703,13 @@ public class ServiceOrderServiceImpl implements ServiceOrderService {
 
     /** Producto de servicio interno (no se vende en el POS) usado como línea de anticipos y saldos. */
     private Product systemProduct(String sku, String name) {
-        return productRepository.findBySku(sku).orElseGet(() -> {
+        return productRepository.findBySku(sku).map(existing -> {
+            if (!existing.isSystemItem()) {
+                existing.setSystemItem(true);
+                return productRepository.save(existing);
+            }
+            return existing;
+        }).orElseGet(() -> {
             Category category = categoryRepository.findByNameIgnoreCase(BILLING_CATEGORY).orElseGet(() -> {
                 Category c = new Category();
                 c.setName(BILLING_CATEGORY);
@@ -709,6 +731,7 @@ public class ServiceOrderServiceImpl implements ServiceOrderService {
             p.setStock(0);
             p.setMinStock(0);
             p.setForSale(false);
+            p.setSystemItem(true);
             p.setIndicadorFacturacion(IndicadorFacturacion.ITBIS_18);
             p.setTipoBienServicio(TipoBienServicio.SERVICIO);
             p.setUnidadMedida(58);

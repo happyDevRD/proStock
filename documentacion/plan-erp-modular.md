@@ -89,7 +89,7 @@ República Dominicana, luego en la región. Objetivos concretos:
   - ✅ iridiscencia.com solo ofrece horas libres (cada 30 min o 1 h según el paquete); la solicitud aparta su hora (409 si ya se ocupó)
   - Después: Fase B WhatsApp Cloud API vía ConectorIA (iniciar verificación en Meta)
 - **(2026-10-27) C2 e-CF vía proveedor certificado (MSeller) — rama `feat/ecf-mseller`, sin desplegar (`ecf-mseller.md`):**
-  - ✅ V60 `ecf_documents` (antes V58; renumerada porque producción ya está en V59): bandeja de e-CF por venta/nota E34, envío al confirmar la venta, reintentos, consulta a la DGII, aviso por Telegram si falla o se rechaza
+  - ✅ V65 `ecf_documents` (antes V58→V60; renumerada porque V61–V63 ya están en producción y V64 es el pasaporte): bandeja de e-CF por venta/nota E34, envío al confirmar la venta, reintentos, consulta a la DGII, aviso por Telegram si falla o se rechaza
   - ✅ JSON e-CF v1.0 que cuadra al centavo (descuento global prorrateado por línea); el código de seguridad y el QR los da el proveedor
   - ✅ Nota de crédito: el descuento global se devuelve en proporción (antes acreditaba de más con exento negativo)
   - ✅ Front: estado del e-CF en la factura, «Reenviar», fecha de firma o «pendiente de firma» en la impresión

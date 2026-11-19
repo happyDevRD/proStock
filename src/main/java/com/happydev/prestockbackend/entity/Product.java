@@ -89,9 +89,10 @@ public class Product {
     @Column(name = "promo_end_date")
     private LocalDate promoEndDate;
 
+    // Sin @PositiveOrZero: una venta offline ya entregada puede dejarlo negativo (allowNegativeStock).
+    // El límite para altas y ajustes lo ponen ProductDto y StockMovementService.
     @Column(nullable = false)
     @NotNull
-    @PositiveOrZero
     private Integer stock;
 
     @Column(nullable = false)
@@ -104,6 +105,13 @@ public class Product {
 
     @NotNull
     private Boolean forSale = false;
+
+    /**
+     * Producto interno del sistema (p. ej. "Anticipo de orden de servicio"): lo usa el backend
+     * para facturar y no se lista en el POS ni en el inventario. No se puede cambiar por la API.
+     */
+    @Column(name = "system_item", nullable = false)
+    private boolean systemItem = false;
 
     @OneToMany(mappedBy = "product", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<ProductImage> images;
