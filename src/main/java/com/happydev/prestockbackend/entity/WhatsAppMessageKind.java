@@ -9,6 +9,7 @@ public enum WhatsAppMessageKind {
     APPOINTMENT_CONFIRMED("cita_confirmada", "whatsapp.appointment_confirmed", "Cita confirmada"),
     APPOINTMENT_REMINDER("recordatorio_cita", "whatsapp.appointment_reminder", "Recordatorio de cita"),
     SELECTION_READY("fotos_listas_seleccion", "whatsapp.selection_ready", "Fotos listas para elegir"),
+    DELIVERY_READY("fotos_listas_entrega", "whatsapp.delivery_ready", "Fotos listas para descargar"),
     WORK_READY("trabajo_listo", "whatsapp.work_ready", "Trabajo listo"),
     WORK_READY_WITH_BALANCE("trabajo_listo_con_saldo", "whatsapp.work_ready", "Trabajo listo (con saldo)"),
     PAYMENT_RECEIVED("pago_recibido", "whatsapp.payment_received", "Pago recibido"),

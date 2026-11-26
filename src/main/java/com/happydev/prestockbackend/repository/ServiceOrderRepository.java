@@ -32,6 +32,16 @@ public interface ServiceOrderRepository extends JpaRepository<ServiceOrder, Long
     List<ServiceOrder> findAppointmentsOverlapping(@Param("start") LocalDateTime start,
                                                    @Param("end") LocalDateTime end);
 
+    /** Órdenes de fotografía en Lista, sin cancelar y sin acceso de entrega digital (revisión periódica). */
+    @Query("""
+            SELECT o.id FROM ServiceOrder o
+            WHERE o.orderType = com.happydev.prestockbackend.entity.ServiceOrderType.PHOTOGRAPHY
+              AND o.currentStage = 'READY'
+              AND o.status <> com.happydev.prestockbackend.entity.ServiceOrderStatus.CANCELLED
+              AND NOT EXISTS (SELECT 1 FROM ServiceOrderDelivery d WHERE d.serviceOrder = o)
+            """)
+    List<Long> findReadyPhotographyWithoutDelivery();
+
     List<ServiceOrder> findByStatusInOrderByCreatedAtDesc(List<ServiceOrderStatus> statuses);
 
     List<ServiceOrder> findByOrderTypeOrderByCreatedAtDesc(ServiceOrderType orderType);

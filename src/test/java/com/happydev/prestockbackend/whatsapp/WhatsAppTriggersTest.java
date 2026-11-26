@@ -125,6 +125,32 @@ class WhatsAppTriggersTest {
     }
 
     @Test
+    void entregaDigitalLlevaElEnlaceEnElBotonYLaFechaDeVencimiento() {
+        triggers.onDelivery(new com.happydev.prestockbackend.service.DeliveryCreatedEvent(42L, 31L, "e_31_firma",
+                LocalDateTime.of(2026, 12, 10, 18, 30)));
+        WhatsAppOutbox.Notice n = captured();
+        assertEquals(WhatsAppMessageKind.DELIVERY_READY, n.kind());
+        assertEquals("e_31_firma", n.buttonParam());
+        assertEquals("Ana", n.params().get(0));
+        assertEquals(3, n.params().size());
+        assertEquals("delivery:31:2026-12-10", n.dedupeKey());
+    }
+
+    @Test
+    void conEntregaDigitalNoSaleTrabajoListo() {
+        com.happydev.prestockbackend.service.DeliveryService delivery = mock(com.happydev.prestockbackend.service.DeliveryService.class);
+        given(delivery.isEligible(42L)).willReturn(true);
+        triggers.setDeliveryService(delivery);
+        order.setCurrentStage("READY");
+        triggers.orderChanged(42L);
+        verify(outbox, never()).enqueue(any());
+
+        given(outbox.isActive(WhatsAppMessageKind.DELIVERY_READY)).willReturn(false); // plantilla aún sin aprobar
+        triggers.orderChanged(42L);
+        assertEquals(WhatsAppMessageKind.WORK_READY, captured().kind());
+    }
+
+    @Test
     void clienteSinConsentimientoSeRegistraSinPermiso() {
         ana.setWhatsappOptIn(null);
         order.setCurrentStage("READY");

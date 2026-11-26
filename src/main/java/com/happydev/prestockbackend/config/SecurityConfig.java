@@ -83,6 +83,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/portal/company-info").permitAll()
                         // Portal de selección de fotos: público, el acceso es el token del enlace
                         .requestMatchers("/api/public/selection/**").permitAll()
+                        .requestMatchers("/api/public/delivery/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/public/booking-requests").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/public/booking-requests/availability").permitAll()
                         // Webhook de WhatsApp: lo protege la firma de Meta (ver WhatsAppWebhookController)

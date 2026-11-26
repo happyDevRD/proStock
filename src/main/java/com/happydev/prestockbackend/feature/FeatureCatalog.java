@@ -77,6 +77,10 @@ public final class FeatureCatalog {
                     "Recuerda la cita el día anterior", true, Set.of("module.whatsapp")),
             new FeatureDefinition("whatsapp.selection_ready", "WHATSAPP", "Fotos listas para elegir",
                     "Envía el enlace del portal de selección al generarlo", true, Set.of("module.whatsapp")),
+            new FeatureDefinition("whatsapp.delivery_ready", "WHATSAPP", "Fotos listas para descargar",
+                    "Envía el enlace de la entrega digital cuando la orden queda lista y pagada "
+                            + "(en su lugar no sale «Trabajo listo»). Requiere la plantilla fotos_listas_entrega aprobada",
+                    false, Set.of("module.whatsapp")),
             new FeatureDefinition("whatsapp.work_ready", "WHATSAPP", "Trabajo listo",
                     "Avisa cuando la orden pasa a Listo para entregar (con el saldo, si queda)", true,
                     Set.of("module.whatsapp")),

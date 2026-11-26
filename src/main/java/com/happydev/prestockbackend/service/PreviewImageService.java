@@ -67,6 +67,18 @@ public class PreviewImageService {
         // La carpeta depende del texto de la marca: si cambia, se regeneran todas.
         String dir = size.cacheDir + (mark.isEmpty() ? "" : "-" + Integer.toHexString(mark.hashCode()));
         Path cached = original.getParent().resolve(dir).resolve(original.getFileName() + ".jpg");
+        return render(original, cached, size, mark);
+    }
+
+    /**
+     * Versión reducida sin marca de agua guardada en {@code cached} (entrega digital: el caché
+     * vive fuera de la carpeta que se entrega, para no mezclarse con los archivos del cliente).
+     */
+    public Path resizedTo(Path original, Path cached, Size size) throws IOException {
+        return render(original, cached, size, "");
+    }
+
+    private Path render(Path original, Path cached, Size size, String mark) throws IOException {
         if (isFresh(cached, original)) return cached;
         try {
             ONE_AT_A_TIME.acquire();

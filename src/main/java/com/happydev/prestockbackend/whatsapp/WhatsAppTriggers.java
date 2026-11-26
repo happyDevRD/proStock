@@ -6,6 +6,8 @@ import com.happydev.prestockbackend.repository.BookingRequestRepository;
 import com.happydev.prestockbackend.repository.CompanyConfigRepository;
 import com.happydev.prestockbackend.repository.ServiceOrderRepository;
 import com.happydev.prestockbackend.service.BookingRequestCreatedEvent;
+import com.happydev.prestockbackend.service.DeliveryCreatedEvent;
+import com.happydev.prestockbackend.service.DeliveryService;
 import com.happydev.prestockbackend.service.SelectionLinkCreatedEvent;
 import com.happydev.prestockbackend.service.ServiceOrderChangedEvent;
 import com.happydev.prestockbackend.service.ServiceOrderPaymentEvent;
@@ -48,6 +50,13 @@ public class WhatsAppTriggers {
     private final BookingRequestRepository bookingRepository;
     private final CompanyConfigRepository companyRepository;
     private final Clock clock;
+    /** Opcional (pruebas sin entrega digital). */
+    private DeliveryService deliveryService;
+
+    @Autowired(required = false)
+    void setDeliveryService(DeliveryService deliveryService) {
+        this.deliveryService = deliveryService;
+    }
 
     @Autowired
     public WhatsAppTriggers(WhatsAppOutbox outbox, WhatsAppProperties props, ServiceOrderRepository orderRepository,
@@ -112,6 +121,11 @@ public class WhatsAppTriggers {
         if ("READY".equals(order.getCurrentStage())) {
             BigDecimal balance = balance(orderId);
             boolean owes = balance.compareTo(MIN_BALANCE) > 0;
+            // Con la entrega digital activa, el WhatsApp con el enlace de descarga reemplaza a «Trabajo listo».
+            if (!owes && deliveryService != null && outbox.isActive(WhatsAppMessageKind.DELIVERY_READY)
+                    && deliveryService.isEligible(orderId)) {
+                return;
+            }
             Customer customer = order.getCustomer();
             List<String> params = owes
                     ? List.of(WhatsAppText.firstName(customer.getFirstName()), order.getOrderNumber(), WhatsAppText.money(balance))
@@ -153,6 +167,23 @@ public class WhatsAppTriggers {
                     List.of(WhatsAppText.firstName(order.getCustomer().getFirstName()),
                             WhatsAppText.param(WhatsAppText.serviceLabel(order.getTitle()), "fotos")),
                     event.accessKey(), "selection:" + event.token(), null);
+        });
+    }
+
+    // ── Entrega digital ────────────────────────────────────────────────────
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void onDelivery(DeliveryCreatedEvent event) {
+        safely("entrega " + event.orderId(), () -> {
+            ServiceOrder order = orderRepository.findById(event.orderId()).orElse(null);
+            if (order == null || order.getCustomer() == null) return;
+            // Cada activación (y cada reactivación con otra fecha) es un aviso nuevo.
+            enqueueForCustomer(WhatsAppMessageKind.DELIVERY_READY, order,
+                    List.of(WhatsAppText.firstName(order.getCustomer().getFirstName()),
+                            WhatsAppText.param(WhatsAppText.serviceLabel(order.getTitle()), "fotos"),
+                            WhatsAppText.date(event.expiresAt().toLocalDate())),
+                    event.accessKey(), "delivery:" + event.deliveryId() + ":" + event.expiresAt().toLocalDate(), null);
         });
     }
 

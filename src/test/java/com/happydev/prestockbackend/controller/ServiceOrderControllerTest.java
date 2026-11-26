@@ -80,6 +80,12 @@ class ServiceOrderControllerTest {
     @MockitoBean
     private com.happydev.prestockbackend.service.SelectionAutomation selectionAutomation;
 
+    @MockitoBean
+    private com.happydev.prestockbackend.service.DeliveryService deliveryService;
+
+    @MockitoBean
+    private com.happydev.prestockbackend.service.DeliveryAutomation deliveryAutomation;
+
     @Test
     void getStats_ReturnsAggregates() throws Exception {
         doNothing().when(accessGuard).requireEnabled();

@@ -46,6 +46,15 @@ public class ServiceOrderController {
     private final com.happydev.prestockbackend.service.SelectionPreviewGenerator previewGenerator;
     private final com.happydev.prestockbackend.service.SelectionAutomation selectionAutomation;
     private final AppointmentScheduleService scheduleService;
+    private com.happydev.prestockbackend.service.DeliveryService deliveryService;
+    private com.happydev.prestockbackend.service.DeliveryAutomation deliveryAutomation;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setDelivery(com.happydev.prestockbackend.service.DeliveryService deliveryService,
+                     com.happydev.prestockbackend.service.DeliveryAutomation deliveryAutomation) {
+        this.deliveryService = deliveryService;
+        this.deliveryAutomation = deliveryAutomation;
+    }
 
     public ServiceOrderController(ServiceOrderService serviceOrderService,
                                   ServiceOrderAccessGuard accessGuard,
@@ -147,6 +156,41 @@ public class ServiceOrderController {
         accessGuard.requireEnabled();
         selectionService.revoke(id);
         return ResponseEntity.noContent().build();
+    }
+
+    // ── Entrega digital (archivos de «4 Final») ────────────────────────────
+
+    /** Acceso actual (o null), si se puede generar ya y por qué no. */
+    @GetMapping("/{id}/delivery")
+    public ResponseEntity<DeliveryDtos.AdminDeliveryState> getDelivery(@PathVariable Long id) {
+        accessGuard.requireEnabled();
+        return ResponseEntity.ok(deliveryService.state(id));
+    }
+
+    /** Genera la entrega o la reactiva por N días desde hoy (15 por defecto). Exige la orden pagada. */
+    @PostMapping("/{id}/delivery")
+    public ResponseEntity<DeliveryDtos.AdminDelivery> createDelivery(
+            @PathVariable Long id,
+            @Valid @RequestBody(required = false) DeliveryDtos.CreateDeliveryRequest request,
+            Principal principal) {
+        accessGuard.requireEnabled();
+        DeliveryDtos.AdminDelivery d = deliveryService.create(id, request != null ? request.days() : null,
+                principal != null ? principal.getName() : null);
+        deliveryAutomation.warmUpLater(id);
+        return ResponseEntity.ok(d);
+    }
+
+    @PostMapping("/{id}/delivery/password")
+    public ResponseEntity<DeliveryDtos.AdminDelivery> resetDeliveryPassword(@PathVariable Long id) {
+        accessGuard.requireEnabled();
+        return ResponseEntity.ok(deliveryService.resetPassword(id));
+    }
+
+    /** Desactiva el acceso del cliente ya (se puede reactivar después). */
+    @DeleteMapping("/{id}/delivery")
+    public ResponseEntity<DeliveryDtos.AdminDelivery> revokeDelivery(@PathVariable Long id) {
+        accessGuard.requireEnabled();
+        return ResponseEntity.ok(deliveryService.revoke(id));
     }
 
     /** Empleados activos para asignar como fotógrafo o editor (solo id, nombre y cargo). */

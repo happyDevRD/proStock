@@ -32,6 +32,7 @@ Ordenes/                                ← carpeta compartida de DSM (raíz)
 | 1 | Hecha | Carpeta e `INFO.txt` al crear la orden; fotógrafo y editor asignables; ruta visible en el detalle; botón "Crear carpeta" para órdenes viejas o si falló |
 | 2 | Hecha | Al avanzar de etapa (o cancelar/entregar), la carpeta se mueve a la carpeta de la etapa nueva |
 | 3 | Hecha | Portal web de selección para el cliente (en producción desde 2026-10-16) |
+| 4 | Hecha | Entrega digital: el cliente descarga lo de `4 Final` con la orden lista y pagada |
 
 ## Movimiento entre etapas (fase 2)
 
@@ -116,3 +117,22 @@ Flujo completo:
 7. La orden no puede pasar a **Lista** con adicionales pendientes. Después sigue igual: `4 Final` → Lista (WhatsApp «trabajo listo») → Entregada en el estudio.
 
 Técnico: migración `V62__selection_login_and_extras.sql`; exiftool en la imagen (`apk add exiftool`); endpoints admin `POST /{id}/selection/previews|password|extras/approve|extras/reject`, `GET /selection/pending-extras`. Variables: `SELECTION_AUTO`, `SELECTION_EXIFTOOL`.
+
+## Fase 4: entrega digital (2026-11-26)
+
+El cliente ve y descarga en `iridiscencia.com/entrega` los archivos de `4 Final` tal como los dejó el editor (formato y calidad originales), uno a uno o todos en un ZIP. Las impresiones se siguen recogiendo en el estudio.
+
+1. El editor deja los archivos en `4 Final` y pasa la orden a **Lista**.
+2. **Con el saldo cubierto** (tolerancia RD$1, como las adicionales), sin que nadie haga nada (`DeliveryAutomation`, `DELIVERY_AUTO=true`): se crea el acceso por **15 días** (`DELIVERY_DAYS`). Se dispara al pasar a Lista, al cobrarse el saldo y en una revisión cada 10 minutos (archivos copiados después, saldo cobrado desde Facturación). No hay forma de saltarse el saldo, tampoco a mano.
+3. El cliente recibe el WhatsApp `fotos_listas_entrega` con el botón a `iridiscencia.com/entrega/e_…` (enlace directo) y el grupo de Telegram el enlace, el usuario y la contraseña. Con ese aviso activo no sale «Trabajo listo» (sí «Trabajo listo con saldo» mientras deba).
+4. **Usuario y contraseña**: los mismos de la selección si la orden la tuvo (se copia el hash); si no, `nombre + número` y una contraseña nueva de 6 dígitos. Mismo bloqueo (5 intentos → 15 min) y sesión firmada en cookie HttpOnly (`ent_session`, ruta `/api/entrega`); el secreto es distinto al de la selección.
+5. En la orden, tarjeta **Entrega digital**: estado, vencimiento, entradas y descargas, copiar enlace o mensaje, enviar por WhatsApp, **Reactivar** (N días desde hoy, mismo enlace), restablecer contraseña y desactivar. El acceso sigue sirviendo aunque la orden pase a Entregada; se corta al vencer, al desactivarlo o si la orden se cancela. Desactivada, la automatización no la recrea.
+6. La primera entrada y la primera descarga avisan al grupo del estudio.
+
+Técnico:
+- Tabla `service_order_deliveries` (`V67`). Endpoints admin `GET|POST|DELETE /api/service-orders/{id}/delivery`, `POST …/delivery/password`. Públicos `/api/public/delivery/{login,acceso,logout,me,me/image}`.
+- Se lista `4 Final` con subcarpetas (hasta 4 niveles), sin ocultos, `@eaDir`, `#recycle`, `Thumbs.db`… Los nombres pedidos se validan contra ese listado.
+- Miniaturas (480 px) y vista (1600 px) sin marca de agua en `<orden>/.web/`, **fuera de `4 Final`**, para que lo que se copia a una USB sea solo lo del editor. Se generan de antemano al crear el acceso.
+- Descargas (`/me/file?name=` y `/me/zip`) en `DeliveryDownloadFilter`, un filtro de servlet: los controladores corren con open-in-view, que retendría una conexión de la BD durante toda la descarga. El ZIP se arma al vuelo, sin comprimir (fotos y videos ya vienen comprimidos), con Zip64 y como mucho dos a la vez; no ocupa disco.
+- Exposición: el nginx de `iridiscencia-web` reenvía `/api/entrega/` → `/api/public/delivery/`, sin búfer y con tiempos largos para descargas grandes. Todo sale por el túnel de Cloudflare con `Cache-Control: private, no-store`. Si el volumen crece o Cloudflare pone reparos a los ZIP grandes, el paso siguiente es guardar la entrega en Cloudflare R2.
+- Variables: `DELIVERY_PUBLIC_URL` (vacía = la de la selección con `/entrega`), `DELIVERY_DAYS`, `DELIVERY_AUTO`.
