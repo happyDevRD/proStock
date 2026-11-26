@@ -93,8 +93,7 @@ public class DeliveryAutomation {
         try {
             if (deliveryRepository.existsByServiceOrderId(orderId) || !deliveryService.isEligible(orderId)) return;
             AdminDelivery d = deliveryService.create(orderId, null, ACTOR);
-            String label = orderRepository.findById(orderId)
-                    .map(o -> o.getOrderNumber() + " (" + DeliveryService.customerName(o) + ")").orElse("#" + orderId);
+            String label = deliveryService.label(orderId);
             notifier.send("📦 Entrega digital lista: " + label + ".\nEnlace: " + d.accessUrl()
                     + "\nUsuario: " + d.username()
                     + "\nContraseña: " + (d.password() != null ? d.password() : "la misma de la selección")

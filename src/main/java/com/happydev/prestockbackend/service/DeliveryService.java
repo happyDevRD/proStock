@@ -143,6 +143,13 @@ public class DeliveryService {
         return blockedBy(order, files(order), balance(orderId)) == null;
     }
 
+    /** "OS-2026-00077 (Ana María Pérez)" para los avisos al estudio. */
+    @Transactional(readOnly = true)
+    public String label(Long orderId) {
+        return orderRepository.findById(orderId)
+                .map(o -> o.getOrderNumber() + " (" + customerName(o) + ")").orElse("#" + orderId);
+    }
+
     /** null si se puede entregar; si no, el motivo para mostrarlo al estudio. */
     @Nullable
     String blockedBy(ServiceOrder order, List<DeliveryFile> files, BigDecimal balance) {
