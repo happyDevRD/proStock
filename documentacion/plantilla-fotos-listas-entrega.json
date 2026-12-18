@@ -1,0 +1,29 @@
+{
+  "name": "fotos_listas_entrega",
+  "language": "es",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "BODY",
+      "text": "Hola {{1}}, ¡tus fotos de {{2}} ya están listas! Toca el botón para verlas y descargarlas en alta calidad. Estarán disponibles hasta el {{3}}. Tus impresiones te esperan en el estudio.",
+      "example": {
+        "body_text": [["Ana", "Sesión de embarazo", "miércoles 10 de diciembre"]]
+      }
+    },
+    {
+      "type": "FOOTER",
+      "text": "Iridiscencia Film"
+    },
+    {
+      "type": "BUTTONS",
+      "buttons": [
+        {
+          "type": "URL",
+          "text": "Ver y descargar mis fotos",
+          "url": "https://iridiscencia.com/entrega/{{1}}",
+          "example": ["https://iridiscencia.com/entrega/e_31_AbC123"]
+        }
+      ]
+    }
+  ]
+}
