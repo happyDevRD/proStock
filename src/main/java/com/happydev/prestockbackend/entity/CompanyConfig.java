@@ -93,4 +93,8 @@ public class CompanyConfig {
 
     @Column(name = "max_discount_percent", nullable = false)
     private int maxDiscountPercent = 10;
+
+    /** Tarifa exprés por defecto (con ITBIS incluido); el estudio la puede sobreescribir por orden. */
+    @Column(name = "express_delivery_fee", nullable = false, precision = 18, scale = 2)
+    private java.math.BigDecimal expressDeliveryFee = java.math.BigDecimal.ZERO;
 }

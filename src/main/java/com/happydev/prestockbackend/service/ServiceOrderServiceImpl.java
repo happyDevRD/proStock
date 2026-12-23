@@ -260,6 +260,8 @@ public class ServiceOrderServiceImpl implements ServiceOrderService {
         order.setPhotographer(employeeOrNull(req.photographerId()));
         order.setEditor(employeeOrNull(req.editorId()));
         order.setCreatedBy(actor);
+        // Solo fotografía: el flag se persiste con el save; la línea de tarifa se añade tras tener el id.
+        order.setExpressDelivery(orderType == ServiceOrderType.PHOTOGRAPHY && Boolean.TRUE.equals(req.expressDelivery()));
 
         if (req.customerId() != null) {
             Customer customer = customerRepository.findById(req.customerId())
@@ -281,6 +283,9 @@ public class ServiceOrderServiceImpl implements ServiceOrderService {
         initialStage.setEnteredAt(LocalDateTime.now());
         initialStage.setActor(actor);
         stageRepository.save(initialStage);
+
+        // Tarifa exprés como línea de la orden (entra en factura/e-CF por la cañería normal).
+        syncExpressLine(saved, req.expressFee());
 
         auditService.record(actor, "SERVICE_ORDER_CREATED", "ServiceOrder", saved.getId(),
                 "OS " + saved.getOrderNumber() + " creada");
@@ -309,6 +314,7 @@ public class ServiceOrderServiceImpl implements ServiceOrderService {
         order.setInternalNotes(req.internalNotes());
         order.setPhotographer(employeeOrNull(req.photographerId()));
         order.setEditor(employeeOrNull(req.editorId()));
+        applyExpressDelivery(order, req.expressDelivery(), req.expressFee());
 
         if (req.customerId() != null) {
             Customer customer = customerRepository.findById(req.customerId())
@@ -772,6 +778,86 @@ public class ServiceOrderServiceImpl implements ServiceOrderService {
         });
     }
 
+    // ── entrega exprés ────────────────────────────────────
+
+    private static final String EXPRESS_SKU = "SYS-EXPRES-OS";
+
+    /**
+     * Edición de una orden: aplica el flag exprés (solo fotografía) y sincroniza la línea de tarifa.
+     * {@code expressDelivery} null = el front no envió el dato (no se toca nada).
+     */
+    private void applyExpressDelivery(ServiceOrder order, @Nullable Boolean expressDelivery, @Nullable BigDecimal feeInclusive) {
+        if (expressDelivery == null) return; // no enviado: respetar lo que haya
+        if (order.getOrderType() != ServiceOrderType.PHOTOGRAPHY) {
+            order.setExpressDelivery(false);
+            return;
+        }
+        order.setExpressDelivery(Boolean.TRUE.equals(expressDelivery));
+        syncExpressLine(order, feeInclusive);
+    }
+
+    /**
+     * Mantiene la línea de tarifa exprés acorde al flag de la orden: la crea/actualiza con la tarifa
+     * (la de la orden o la predeterminada de la empresa) o la elimina si se desmarca. La línea guarda
+     * la base sin ITBIS (como el POS); computeBilling le vuelve a sumar el ITBIS. No toca órdenes
+     * entregadas o canceladas (no se cobran).
+     */
+    private void syncExpressLine(ServiceOrder order, @Nullable BigDecimal feeInclusive) {
+        if (order.getStatus() == ServiceOrderStatus.COMPLETED || order.getStatus() == ServiceOrderStatus.CANCELLED) {
+            return;
+        }
+        Long orderId = Objects.requireNonNull(order.getId());
+        java.util.Optional<ServiceOrderItem> existing = itemRepository
+                .findByServiceOrderIdOrderByPositionAscCreatedAtAsc(orderId).stream()
+                .filter(i -> EXPRESS_SKU.equals(i.getProduct().getSku()))
+                .findFirst();
+
+        if (!order.isExpressDelivery()) {
+            existing.ifPresent(itemRepository::delete);
+            return;
+        }
+
+        // Sin tarifa explícita y con línea ya creada: se conserva (editar otros campos no la pisa).
+        if (feeInclusive == null && existing.isPresent()) {
+            return;
+        }
+        // Tarifa: la de la orden o, al crear la línea por primera vez, la predeterminada de la empresa.
+        BigDecimal inclusive = feeInclusive != null ? feeInclusive : defaultExpressFee();
+        inclusive = inclusive == null ? BigDecimal.ZERO : inclusive.setScale(2, java.math.RoundingMode.HALF_UP);
+
+        Product product = systemProduct(EXPRESS_SKU, "Entrega exprés (1-2 días)");
+        IndicadorFacturacion indicador = product.getIndicadorFacturacion();
+        BigDecimal rate = indicador == null || indicador.isExento() ? BigDecimal.ZERO : indicador.getRate();
+        BigDecimal base = inclusive.divide(BigDecimal.ONE.add(rate), 2, java.math.RoundingMode.HALF_UP);
+
+        if (inclusive.signum() <= 0) {
+            // Marcada exprés pero sin tarifa (ni por orden ni por defecto): no se cobra nada.
+            existing.ifPresent(itemRepository::delete);
+            return;
+        }
+        if (existing.isPresent()) {
+            ServiceOrderItem item = existing.get();
+            item.setUnitPrice(base);
+            itemRepository.save(item);
+        } else {
+            ServiceOrderItem item = new ServiceOrderItem();
+            item.setServiceOrder(order);
+            item.setProduct(product);
+            item.setQuantity(1);
+            item.setUnitPrice(base);
+            item.setNotes("Entrega exprés 1-2 días");
+            item.setPosition(itemRepository.findByServiceOrderIdOrderByPositionAscCreatedAtAsc(orderId).size());
+            itemRepository.save(item);
+        }
+    }
+
+    /** Tarifa exprés por defecto de la empresa (con ITBIS). */
+    private BigDecimal defaultExpressFee() {
+        return companyConfigRepository.findFirstByOrderByIdAsc()
+                .map(CompanyConfig::getExpressDeliveryFee)
+                .orElse(BigDecimal.ZERO);
+    }
+
     private static String money(BigDecimal value) {
         return String.format(java.util.Locale.US, "%,.2f", value);
     }
@@ -949,7 +1035,8 @@ public class ServiceOrderServiceImpl implements ServiceOrderService {
                 o.getEditor() != null ? o.getEditor().getNombreCompleto() : null,
                 workFolderService.displayPath(o.getWorkFolder()),
                 null,
-                o.getCustomer() != null ? o.getCustomer().getPhoneNumber() : null
+                o.getCustomer() != null ? o.getCustomer().getPhoneNumber() : null,
+                o.isExpressDelivery()
         );
     }
 
@@ -975,7 +1062,8 @@ public class ServiceOrderServiceImpl implements ServiceOrderService {
                 o.getEditor() != null ? o.getEditor().getNombreCompleto() : null,
                 workFolderService.displayPath(o.getWorkFolder()),
                 workFolderService.fileCounts(o.getWorkFolder()),
-                o.getCustomer() != null ? o.getCustomer().getPhoneNumber() : null
+                o.getCustomer() != null ? o.getCustomer().getPhoneNumber() : null,
+                o.isExpressDelivery()
         );
     }
 
