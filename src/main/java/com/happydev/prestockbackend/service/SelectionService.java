@@ -192,6 +192,73 @@ public class SelectionService {
         return toAdmin(selectionRepository.save(sel), credentials.password());
     }
 
+    /**
+     * Reabre una selección ya confirmada para que el cliente vuelva a elegir: cambiar sus fotos o
+     * agregar más. Fija el piso mínimo (cupo del paquete + adicionales ya facturados) que el cliente
+     * no podrá bajar, genera token y contraseña nuevos (el acceso anterior deja de servir), reenvía
+     * el acceso y devuelve la orden a Selección. <b>No revierte ningún cobro ya hecho</b>: la línea de
+     * adicionales ya facturados queda en la orden y cuenta para el piso.
+     *
+     * @param keepPrevious conserva lo ya marcado como borrador (true) o lo limpia para empezar de
+     *                     cero (false); el piso se mantiene en ambos casos
+     */
+    @Transactional
+    public AdminSelection reopen(Long orderId, boolean keepPrevious, int expiresInDays, @Nullable String actor) {
+        ServiceOrderSelection sel = selectionRepository.findByServiceOrderId(orderId)
+                .orElseThrow(() -> new IllegalStateException("La orden no tiene una selección que reabrir."));
+        ServiceOrder order = sel.getServiceOrder();
+        if (sel.getSubmittedAt() == null) {
+            throw new IllegalStateException("La selección todavía no se ha confirmado; no hay nada que reabrir.");
+        }
+        if (SelectionAccessService.closed(order)) {
+            throw new IllegalStateException("La orden ya fue entregada o cancelada; no se puede reabrir la selección.");
+        }
+        if (order.getOrderType() != ServiceOrderType.PHOTOGRAPHY
+                || !("EDITING".equals(order.getCurrentStage()) || "READY".equals(order.getCurrentStage()))) {
+            throw new IllegalStateException("Solo se puede reabrir la selección de una orden en Edición o Lista para entregar.");
+        }
+
+        // Piso = cupo del paquete + lo ya confirmado y facturado, sin contar los adicionales rechazados.
+        // Monótono: nunca baja entre reaperturas sucesivas.
+        int rejected = EXTRA_REJECTED.equals(sel.getExtraStatus()) ? sel.getExtraCount() : 0;
+        int confirmedPaid = Math.max(sel.getQuota(), selected(sel).size() - rejected);
+        int floor = Math.max(sel.getMinSelection(), confirmedPaid);
+        sel.setMinSelection(floor);
+
+        // Nueva ronda: se reabre el borrador y se limpian los adicionales de la ronda anterior. No se
+        // toca el cobro ya facturado (la línea de adicionales queda en la orden, cuenta para el piso).
+        sel.setSubmittedAt(null);
+        sel.setExtraStatus(EXTRA_NONE);
+        sel.setExtraCount(0);
+        sel.setExtraFiles("[]");
+        sel.setExtraItemId(null);
+        sel.setExtraDecidedAt(null);
+        sel.setExtraDecidedBy(null);
+        sel.setExtraNotes(null);
+        if (!keepPrevious) {
+            sel.setSelectedFiles("[]");
+        }
+
+        // Acceso nuevo (token + contraseña): el enlace y las sesiones anteriores dejan de servir.
+        sel.setToken(newToken());
+        sel.setCreatedAt(LocalDateTime.now());
+        sel.setExpiresAt(LocalDateTime.now().plusDays(expiresInDays));
+        sel.setExtraProduct(extraProduct().orElse(null));
+        sel.setCreatedBy(actor);
+        SelectionAccessService.Credentials credentials = access.assign(sel);
+        ServiceOrderSelection saved = selectionRepository.save(sel);
+        events.publishEvent(new SelectionLinkCreatedEvent(orderId, saved.getToken(), saved.getUsername(),
+                access.accessKey(saved)));
+
+        // Devuelve la orden a Selección (retroceso de etapa, fuera del avance normal del pipeline).
+        serviceOrderService.reopenToSelection(orderId,
+                "Selección reabierta" + (keepPrevious ? " conservando lo ya elegido" : " para empezar de cero")
+                        + " (mínimo " + floor + " foto(s)).", actor);
+        notifier.send("Selección reabierta: " + order.getOrderNumber() + customerSuffix(order)
+                + " — el cliente puede volver a elegir (mínimo " + floor + " foto(s)). Se le reenvió el acceso.");
+        return toAdmin(saved, credentials.password());
+    }
+
     /** Órdenes con fotos adicionales esperando autorización (bandeja de la secretaria). */
     @Transactional(readOnly = true)
     public List<AdminSelection> pendingExtras() {
@@ -302,7 +369,8 @@ public class SelectionService {
                 sel.getSubmittedAt() != null,
                 sel.getExpiresAt(),
                 list(sel.getExtraFiles()),
-                sel.getExtraStatus());
+                sel.getExtraStatus(),
+                sel.getMinSelection());
     }
 
     /** Archivo de previa para mostrar; valida que el nombre sea uno de la carpeta (sin rutas). */
@@ -335,16 +403,26 @@ public class SelectionService {
         if (chosen.isEmpty()) {
             throw new IllegalArgumentException("Elige al menos una foto.");
         }
-        int extra = Math.max(0, chosen.size() - sel.getQuota());
+        // Selección reabierta: no puede bajar del piso ya incluido/pagado (sí cambiar o agregar).
+        int floor = sel.getMinSelection();
+        if (floor > 0 && chosen.size() < floor) {
+            throw new IllegalArgumentException("No puedes seleccionar menos de " + floor
+                    + " foto(s): son las ya incluidas y pagadas. Puedes cambiarlas por otras o agregar más.");
+        }
+        // Una foto es un adicional NUEVO (a cobrar) solo si pasa del cupo del paquete y del piso ya
+        // pagado: así nunca se recobran los adicionales ya facturados de una ronda anterior.
+        int chargeThreshold = Math.max(sel.getQuota(), floor);
+        int extra = Math.max(0, chosen.size() - chargeThreshold);
         if (extra > 0 && sel.getExtraProduct() == null) {
-            throw new IllegalArgumentException("Puedes elegir hasta " + sel.getQuota() + " fotos.");
+            throw new IllegalArgumentException("Puedes elegir hasta " + chargeThreshold + " fotos.");
         }
         if (extra > 0 && !acceptExtra) {
             throw new IllegalStateException("Elegiste " + extra + " foto(s) extra. Confirma que aceptas el costo adicional.");
         }
         ServiceOrder order = sel.getServiceOrder();
-        // El orden de la lista es el orden en que el cliente marcó: las primeras hasta el cupo son las incluidas.
-        List<String> included = chosen.subList(0, Math.min(chosen.size(), sel.getQuota()));
+        // El orden de la lista es el orden en que el cliente marcó: las primeras hasta el umbral ya
+        // pagado (cupo del paquete, o el piso al reabrir) son las incluidas; el resto, adicionales.
+        List<String> included = chosen.subList(0, Math.min(chosen.size(), chargeThreshold));
         List<String> extras = chosen.subList(included.size(), chosen.size());
         sel.setSelectedFiles(json(chosen));
         sel.setSubmittedAt(LocalDateTime.now());
@@ -612,7 +690,8 @@ public class SelectionService {
                         : null,
                 accessUrl(sel),
                 sel.getLastLoginMethod(),
-                sel.getLastLoginDevice());
+                sel.getLastLoginDevice(),
+                sel.getMinSelection());
     }
 
     /** Enlace directo para mandarle al cliente; null si el acceso ya no puede abrirse así. */

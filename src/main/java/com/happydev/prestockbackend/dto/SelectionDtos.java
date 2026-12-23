@@ -55,7 +55,9 @@ public final class SelectionDtos {
             /** ENLACE · CONTRASENA (cómo entró la última vez) */
             String lastLoginMethod,
             /** Dispositivo de la última entrada ("iPhone · Safari") */
-            String lastLoginDevice
+            String lastLoginDevice,
+            /** Piso mínimo tras reabrir (cupo + adicionales ya facturados); 0 si nunca se reabrió */
+            int minSelection
     ) {}
 
     /** Avance de la generación automática de previas desde "1 Camara". */
@@ -90,6 +92,16 @@ public final class SelectionDtos {
             @Min(1) @Max(180) Integer expiresInDays
     ) {}
 
+    /**
+     * Reabrir una selección ya confirmada para que el cliente vuelva a elegir.
+     * @param keepPrevious   true = conserva lo ya marcado como borrador; false = empieza de cero (el piso se mantiene)
+     * @param expiresInDays  validez del acceso nuevo (15 por defecto)
+     */
+    public record ReopenSelectionRequest(
+            boolean keepPrevious,
+            @Min(1) @Max(180) Integer expiresInDays
+    ) {}
+
     /** Lo que ve el cliente en la web. Sin montos de la orden ni datos de otras órdenes. */
     public record PublicSelection(
             String studio,
@@ -105,7 +117,12 @@ public final class SelectionDtos {
             /** Tras confirmar: las fotos adicionales (pasan del cupo) */
             List<String> extraFiles,
             /** NONE · PENDING (esperan pago y autorización) · APPROVED · REJECTED */
-            String extraStatus
+            String extraStatus,
+            /**
+             * Piso mínimo de fotos si la selección se reabrió (cupo + adicionales ya facturados):
+             * el cliente no puede confirmar menos. 0 = selección normal, sin piso.
+             */
+            int minSelection
     ) {}
 
     public record SelectionUpdate(@NotNull List<String> selected) {}

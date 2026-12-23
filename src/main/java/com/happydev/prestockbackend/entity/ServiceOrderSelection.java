@@ -29,6 +29,14 @@ public class ServiceOrderSelection {
     @Column(nullable = false)
     private int quota;
 
+    /**
+     * Piso mínimo de fotos al reabrir una selección ya confirmada: cupo del paquete + adicionales
+     * ya facturados. El cliente no puede elegir menos (sí cambiarlas o agregar más). 0 = sin piso
+     * (selección normal, nunca reabierta).
+     */
+    @Column(name = "min_selection", nullable = false)
+    private int minSelection;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "extra_product_id")
     private Product extraProduct;

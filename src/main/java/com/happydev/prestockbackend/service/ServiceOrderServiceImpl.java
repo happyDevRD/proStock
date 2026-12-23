@@ -369,6 +369,34 @@ public class ServiceOrderServiceImpl implements ServiceOrderService {
     }
 
     @Override
+    public ServiceOrderDto reopenToSelection(@NonNull Long id, @Nullable String notes, @Nullable String actor) {
+        ServiceOrder order = getOrThrow(id);
+        if (order.getOrderType() != ServiceOrderType.PHOTOGRAPHY) {
+            throw new IllegalStateException("Solo las órdenes de fotografía tienen selección.");
+        }
+        if (!("EDITING".equals(order.getCurrentStage()) || "READY".equals(order.getCurrentStage()))) {
+            throw new IllegalStateException("Solo se puede devolver a Selección una orden en Edición o Lista para entregar.");
+        }
+
+        order.setCurrentStage("SELECTION");
+        order.setStatus(ServiceOrderStatus.WAITING_CLIENT);
+
+        ServiceOrderStage stageEntry = new ServiceOrderStage();
+        stageEntry.setServiceOrder(order);
+        stageEntry.setStageName("SELECTION");
+        stageEntry.setEnteredAt(LocalDateTime.now());
+        stageEntry.setNotes(notes);
+        stageEntry.setActor(actor);
+        stageRepository.save(stageEntry);
+
+        auditService.record(actor, "SERVICE_ORDER_SELECTION_REOPENED", "ServiceOrder", id,
+                "OS " + order.getOrderNumber() + " reabierta a Selección");
+
+        eventPublisher.publishEvent(new ServiceOrderChangedEvent(id));
+        return toListDto(orderRepository.save(order));
+    }
+
+    @Override
     public ServiceOrderDto approveBudget(@NonNull Long id, @Nullable String actor) {
         ServiceOrder order = getOrThrow(id);
         if (order.isBudgetApproved()) {

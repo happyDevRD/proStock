@@ -158,6 +158,22 @@ public class ServiceOrderController {
         return ResponseEntity.noContent().build();
     }
 
+    /**
+     * Reabre una selección ya confirmada: el cliente vuelve a elegir (cambiar o agregar fotos, nunca
+     * menos de las ya pagadas). Genera acceso nuevo y devuelve la orden a Selección.
+     */
+    @PostMapping("/{id}/selection/reopen")
+    public ResponseEntity<SelectionDtos.AdminSelection> reopenSelection(
+            @PathVariable Long id,
+            @Valid @RequestBody(required = false) SelectionDtos.ReopenSelectionRequest request,
+            Principal principal) {
+        accessGuard.requireEnabled();
+        boolean keep = request != null && request.keepPrevious();
+        int days = request != null && request.expiresInDays() != null ? request.expiresInDays() : 15;
+        return ResponseEntity.ok(selectionService.reopen(id, keep, days,
+                principal != null ? principal.getName() : null));
+    }
+
     // ── Entrega digital (archivos de «4 Final») ────────────────────────────
 
     /** Acceso actual (o null), si se puede generar ya y por qué no. */

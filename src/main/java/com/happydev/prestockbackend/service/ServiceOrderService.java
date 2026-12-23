@@ -50,6 +50,12 @@ public interface ServiceOrderService {
 
     ServiceOrderDto advanceStage(@NonNull Long id, @NonNull AdvanceStageRequest request, @Nullable String actor);
 
+    /**
+     * Devuelve una orden de fotografía a la etapa Selección (retroceso fuera del avance normal del
+     * pipeline), para que el cliente vuelva a elegir sus fotos. Solo desde EDITING o READY.
+     */
+    ServiceOrderDto reopenToSelection(@NonNull Long id, @Nullable String notes, @Nullable String actor);
+
     ServiceOrderDto approveBudget(@NonNull Long id, @Nullable String actor);
 
     ServiceOrderDto cancel(@NonNull Long id, @Nullable String notes, boolean refundDeposits, @Nullable String actor);
