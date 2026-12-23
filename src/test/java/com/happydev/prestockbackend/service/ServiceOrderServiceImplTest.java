@@ -649,19 +649,19 @@ class ServiceOrderServiceImplTest {
 
         // Pantalla vieja: misma fecha, sin duración → se conserva el día completo
         service.update(8L, new UpdateServiceOrderRequest(null, "Boda", day.atStartOfDay(), null, null, null,
-                null, null, null, null, null, null, null, null, null, null), "admin");
+                null, null, null, null, null, null, null, null, null, null, null, null), "admin");
         assertTrue(o.isAppointmentAllDay());
         assertEquals(day.plusDays(1).atStartOfDay(), o.getAppointmentEnd());
 
         // Nueva hora con duración de 30 minutos
         service.update(8L, new UpdateServiceOrderRequest(null, "Boda", day.atTime(16, 0), null, null, null,
-                null, null, null, null, null, null, null, null, day.atTime(16, 30), false), "admin");
+                null, null, null, null, null, null, null, null, day.atTime(16, 30), false, null, null), "admin");
         assertFalse(o.isAppointmentAllDay());
         assertEquals(day.atTime(16, 30), o.getAppointmentEnd());
 
         // Sin fecha: se borra la cita completa
         service.update(8L, new UpdateServiceOrderRequest(null, "Boda", null, null, null, null,
-                null, null, null, null, null, null, null, null, null, null), "admin");
+                null, null, null, null, null, null, null, null, null, null, null, null), "admin");
         assertNull(o.getAppointmentEnd());
     }
 }

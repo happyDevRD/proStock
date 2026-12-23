@@ -56,5 +56,7 @@ public record ServiceOrderDto(
         // Solo en el detalle: archivos por subcarpeta de la carpeta del NAS
         java.util.Map<String, Integer> folderCounts,
         /** Teléfono del cliente, para avisarle por WhatsApp */
-        String customerPhone
+        String customerPhone,
+        /** Entrega exprés (1-2 días): marca informativa. La tarifa vive en la línea de orden, no aquí. */
+        boolean expressDelivery
 ) {}

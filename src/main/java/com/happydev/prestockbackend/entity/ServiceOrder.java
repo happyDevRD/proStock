@@ -54,6 +54,10 @@ public class ServiceOrder {
     @Column(name = "estimated_delivery")
     private LocalDate estimatedDelivery;
 
+    /** Entrega exprés (1-2 días): plazo informativo. La tarifa va como línea de orden (SYS-EXPRES-OS). Solo fotografía. */
+    @Column(name = "express_delivery", nullable = false)
+    private boolean expressDelivery = false;
+
     @Column(name = "estimated_amount", precision = 18, scale = 2)
     private BigDecimal estimatedAmount;
 

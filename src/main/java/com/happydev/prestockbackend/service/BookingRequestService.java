@@ -211,7 +211,7 @@ public class BookingRequestService {
         ServiceOrderDto order = serviceOrderService.create(new CreateServiceOrderRequest(
                 customerId, null, req.title().trim(), req.appointmentDate(), null, null, null,
                 null, null, null, null, null, internalNotes(r), req.photographerId(), null,
-                req.appointmentEnd(), req.appointmentAllDay()), actor);
+                req.appointmentEnd(), req.appointmentAllDay(), null, null), actor);
 
         if (r.isWhatsappOptIn()) {
             customerRepository.findById(customerId).ifPresent(c -> {

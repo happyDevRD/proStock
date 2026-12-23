@@ -1,0 +1,30 @@
+{
+  "_borrador": "BORRADOR — NO registrar en Meta todavía. Variante exprés de 'cita_confirmada' para avisar al cliente que su orden tiene entrega exprés (1-2 días). La plantilla 'cita_confirmada' actual está APROBADA con 4 parámetros fijos y no se le puede añadir texto sin re-certificar; por eso esta variante es una plantilla nueva aparte. Disparador propuesto: WhatsAppTriggers.orderChanged cuando order.isExpressDelivery() y hay cita futura, en lugar de APPOINTMENT_CONFIRMED. Requiere alta de plantilla en Meta + nuevo WhatsAppMessageKind + flag de feature. Pendiente de decisión del negocio.",
+  "name": "cita_confirmada_expres",
+  "language": "es",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "BODY",
+      "text": "Hola {{1}}, tu sesión de {{2}} quedó confirmada para {{3}}. Lugar: {{4}}. Elegiste *entrega exprés*: tus fotos estarán listas en 1-2 días. ¡Te esperamos!",
+      "example": {
+        "body_text": [["Ana", "Sesión de embarazo", "el sábado 15 de noviembre a las 10:00 a. m.", "Plaza Dora, 2do nivel, San Pedro de Macorís"]]
+      }
+    },
+    {
+      "type": "FOOTER",
+      "text": "Iridiscencia Film"
+    },
+    {
+      "type": "BUTTONS",
+      "buttons": [
+        {
+          "type": "URL",
+          "text": "Escribir al estudio",
+          "url": "https://iridiscencia.com/whatsapp",
+          "example": ["https://iridiscencia.com/whatsapp"]
+        }
+      ]
+    }
+  ]
+}
